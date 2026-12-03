@@ -2,6 +2,8 @@
 import base64, io, json, os, re, subprocess, sys, time
 from collections import Counter
 from datetime import datetime
+from functools import lru_cache
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -35,23 +37,18 @@ KEYCODES = {"spam": 2, "unsure": 3, "illegal": 4, "clear": 5}
 GEEZ = re.compile(r"[\u1200-\u139F\u2D80-\u2DDF]")
 
 client = OpenAI(base_url=BASE_URL, api_key="lm-studio", timeout=120)
-os.makedirs(LOG_DIR, exist_ok=True)
-_tpl = cv2.imread(TEMPLATE_PATH, cv2.IMREAD_GRAYSCALE)
+@lru_cache(maxsize=1)
+def clear_template():
+    return cv2.imread(TEMPLATE_PATH, cv2.IMREAD_GRAYSCALE)
 
-# --- проверка инструментов ---
-_HAS_KDOTOOL = False
-try:
-    subprocess.run(["kdotool", "--version"], capture_output=True, check=True)
-    _HAS_KDOTOOL = True
-except Exception:
-    pass
 
-_HAS_XDOTOOL = False
-try:
-    subprocess.run(["xdotool", "--version"], capture_output=True, check=True)
-    _HAS_XDOTOOL = True
-except Exception:
-    pass
+@lru_cache(maxsize=None)
+def has_window_tool(name):
+    try:
+        subprocess.run([name, "--version"], capture_output=True, check=True)
+        return True
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 # ---------------------- экран и окна ----------------------
 def grab() -> bytes:
@@ -64,6 +61,9 @@ def grab() -> bytes:
     return buf.getvalue()
 
 def has_pending(png: bytes) -> bool:
+    _tpl = clear_template()
+    if _tpl is None:
+        return False
     img = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_GRAYSCALE)
     bottom = img[-130:, :]
     if bottom.shape[0] < _tpl.shape[0] or bottom.shape[1] < _tpl.shape[1]:
@@ -75,7 +75,7 @@ def thumb(png: bytes):
     return np.asarray(im, dtype=float)
 
 def get_active_window_name() -> str:
-    if _HAS_KDOTOOL:
+    if has_window_tool("kdotool"):
         try:
             out = subprocess.run(["kdotool", "getactivewindow", "getwindowname"],
                                  capture_output=True, text=True, timeout=2)
@@ -83,7 +83,7 @@ def get_active_window_name() -> str:
                 return out.stdout.strip()
         except Exception:
             pass
-    if _HAS_XDOTOOL:
+    if has_window_tool("xdotool"):
         try:
             out = subprocess.run(["xdotool", "getactivewindow", "getwindowname"],
                                  capture_output=True, text=True, timeout=2)
@@ -97,14 +97,14 @@ def focus_window() -> bool:
     """Пытается активировать окно, содержащее FOCUS_NEEDLE."""
     if not AUTO_FOCUS or not FOCUS_NEEDLE:
         return False
-    if _HAS_KDOTOOL:
+    if has_window_tool("kdotool"):
         try:
             subprocess.run(["kdotool", "search", "--name", FOCUS_NEEDLE, "windowactivate"],
                            capture_output=True, timeout=2)
             return True
         except Exception:
             pass
-    if _HAS_XDOTOOL:
+    if has_window_tool("xdotool"):
         try:
             subprocess.run(["xdotool", "search", "--name", FOCUS_NEEDLE, "windowactivate"],
                            capture_output=True, timeout=2)
@@ -364,7 +364,8 @@ def jl(name: str, obj: dict):
 
 # ---------------------- основной цикл ----------------------
 def main():
-    if _tpl is None:
+    os.makedirs(LOG_DIR, exist_ok=True)
+    if clear_template() is None:
         sys.exit(f"Нет {TEMPLATE_PATH}. Сделай: python3 main.py shot, потом вырежи кнопку Clear.")
     if not DRY_RUN and AUTO_LABELS == set(KEYCODES) and AUTO_MIN_CONF <= 0.0:
         print("⚠⚠⚠ ПОЛНЫЙ АВТОМАТ: жмём все метки (включая illegal) без проверки человека.")
@@ -495,6 +496,7 @@ def shot():
     print(f"Экран: {full.size}, REGION: {REGION}. Кадр сохранён в t.png")
 
 def debug():
+    _tpl = clear_template()
     png = grab()
     open("t.png", "wb").write(png)
     img = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_GRAYSCALE)
@@ -557,9 +559,15 @@ def stats():
     if not pairs:
         print("  (нет данных в votes.jsonl)")
 
+def eval_cards():
+    from evaluation import run_evaluation
+    dataset = Path(__file__).resolve().parent / "datasets" / "moderation_review_2026-12-03"
+    run_evaluation(sys.argv[2:], dataset, classify, client, MODEL, BASE_URL, Path(__file__))
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "run"
-    handlers = {"run": main, "shot": shot, "stats": stats, "debug": debug}
+    handlers = {"run": main, "shot": shot, "stats": stats, "debug": debug, "eval": eval_cards}
     if cmd not in handlers:
-        sys.exit(f"unknown command: {cmd}. Use: run|shot|stats|debug")
+        sys.exit(f"unknown command: {cmd}. Use: run|shot|stats|debug|eval")
     handlers[cmd]()
