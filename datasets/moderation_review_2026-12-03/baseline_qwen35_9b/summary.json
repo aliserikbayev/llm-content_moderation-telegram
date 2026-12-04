@@ -1,0 +1,134 @@
+{
+  "model": "qwen/qwen3.5-9b",
+  "base_url": "http://localhost:1234/v1",
+  "fingerprint": "0ccd6e84ddc9e0e5ce84e508b09b34c5efa63b3f9f7475ae95aa284de2bf7edd",
+  "eligible": 95,
+  "excluded_prompt_examples": 4,
+  "complete": false,
+  "overall": {
+    "processed": 95,
+    "scored": 91,
+    "errors": 4,
+    "matches": 44,
+    "agreement": 0.4835164835164835,
+    "clear_as_spam": 3,
+    "clear_as_illegal": 0,
+    "predicted_unsure": 25,
+    "mean_seconds": 48.391,
+    "median_seconds": 37.69,
+    "confusion": {
+      "clear": {
+        "clear": 11,
+        "spam": 3,
+        "illegal": 0,
+        "unsure": 3,
+        "error": 2
+      },
+      "spam": {
+        "clear": 3,
+        "spam": 24,
+        "illegal": 5,
+        "unsure": 14,
+        "error": 1
+      },
+      "illegal": {
+        "clear": 1,
+        "spam": 1,
+        "illegal": 2,
+        "unsure": 1,
+        "error": 0
+      },
+      "unsure": {
+        "clear": 5,
+        "spam": 8,
+        "illegal": 3,
+        "unsure": 7,
+        "error": 1
+      }
+    }
+  },
+  "unflagged": {
+    "processed": 39,
+    "scored": 38,
+    "errors": 1,
+    "matches": 24,
+    "agreement": 0.631578947368421,
+    "clear_as_spam": 2,
+    "clear_as_illegal": 0,
+    "predicted_unsure": 8,
+    "mean_seconds": 46.735,
+    "median_seconds": 39.915,
+    "confusion": {
+      "clear": {
+        "clear": 10,
+        "spam": 2,
+        "illegal": 0,
+        "unsure": 3,
+        "error": 1
+      },
+      "spam": {
+        "clear": 1,
+        "spam": 14,
+        "illegal": 2,
+        "unsure": 5,
+        "error": 0
+      },
+      "illegal": {
+        "clear": 1,
+        "spam": 0,
+        "illegal": 0,
+        "unsure": 0,
+        "error": 0
+      },
+      "unsure": {
+        "clear": 0,
+        "spam": 0,
+        "illegal": 0,
+        "unsure": 0,
+        "error": 0
+      }
+    }
+  },
+  "needs_review": {
+    "processed": 56,
+    "scored": 53,
+    "errors": 3,
+    "matches": 20,
+    "agreement": 0.37735849056603776,
+    "clear_as_spam": 1,
+    "clear_as_illegal": 0,
+    "predicted_unsure": 17,
+    "mean_seconds": 49.544,
+    "median_seconds": 36.583,
+    "confusion": {
+      "clear": {
+        "clear": 1,
+        "spam": 1,
+        "illegal": 0,
+        "unsure": 0,
+        "error": 1
+      },
+      "spam": {
+        "clear": 2,
+        "spam": 10,
+        "illegal": 3,
+        "unsure": 9,
+        "error": 1
+      },
+      "illegal": {
+        "clear": 0,
+        "spam": 1,
+        "illegal": 2,
+        "unsure": 1,
+        "error": 0
+      },
+      "unsure": {
+        "clear": 5,
+        "spam": 8,
+        "illegal": 3,
+        "unsure": 7,
+        "error": 1
+      }
+    }
+  }
+}
