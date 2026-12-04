@@ -89,6 +89,26 @@ def right_edge(image, x, top, bottom):
     return min(image.shape[1], x+14+int(stop[0])+1) if len(stop) else image.shape[1]
 
 
+def body_start(image, header_y, line_height, left, right, bottom):
+    # Forwarded names can wrap. This is the sender label's foreground colour in
+    # both recorded layouts. Ordinary text and message links have different colours.
+    start = header_y + line_height
+    while start + line_height < bottom:
+        line = image[start+1:start+line_height-2, left:right]
+        if np.count_nonzero(np.all(line == (250, 186, 113), axis=2)) < 3:
+            break
+        start += line_height
+    return start
+
+
+def message_png(image):
+    if image.shape[0] < 60:
+        # A single text line otherwise occupies very few visual tokens.
+        image = cv2.resize(image, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
+        image = cv2.copyMakeBorder(image, 10, 10, 6, 6, cv2.BORDER_CONSTANT, value=BACKGROUND)
+    return encode(image)
+
+
 def read_report(png):
     image = decode(png)
     h, w = image.shape[:2]
@@ -127,12 +147,16 @@ def read_report(png):
         # Only accept a fragment that meets the top of the chat viewport.
         return missing
     right = right_edge(image, x, top, bottom)
+    if forwards:
+        top = body_start(image, top+max(forwards)[0], line_height, left, right, bottom)
+        if top >= bottom:
+            return missing
     title_y = y + title_dy
     title = None
     if near(gray, template(layout, "title"), x-1, title_y) and title_y+line_height <= h:
         title_right = right_edge(image, x, title_y, title_y+line_height)
         title = encode(image[title_y:title_y+line_height, left:title_right])
-    return Report(encode(image[top:bottom, left:right]), title, clipped,
+    return Report(message_png(image[top:bottom, left:right]), title, clipped,
                   "ok", (left, top, right, bottom), layout)
 
 
@@ -150,4 +174,7 @@ def earlier_fragment(png, layout):
         return None
     left = max(0, x-10)
     right = right_edge(image, x, y, len(image))
-    return encode(image[y:, left:right])
+    top = body_start(image, y-2, LAYOUTS[layout][-1], left, right, len(image))
+    if top < len(image):
+        return message_png(image[top:, left:right])
+    return None

@@ -31,6 +31,15 @@ class ReportCropTest(unittest.TestCase):
         self.assertEqual(read_report(encode(image)).message, single.message)
         self.assertFalse(single.clipped)
 
+    def test_sender_name_is_removed_in_both_layouts(self):
+        for name, first_body_row in (("C014", 22), ("C100", 32)):
+            frame = decode(card(name))
+            original = read_report(card(name))
+            self.assertGreaterEqual(original.bounds[1], first_body_row)
+            # Overwrite the sender, leaving the fixed forward prefix intact.
+            frame[9:first_body_row-2, 100:140] = (82, 78, 74)
+            self.assertEqual(read_report(encode(frame)).message, original.message)
+
     def test_missing_report_or_body_never_sends_a_frame(self):
         with patch.object(main, "visual_decision") as model:
             for png in (card("C012"), encode(np.zeros((100, 200, 3), np.uint8))):
