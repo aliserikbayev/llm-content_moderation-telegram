@@ -214,7 +214,12 @@ def visual_decision(frames, clipped, title=None):
     }
     instruction = "Фрагменты одного сообщения, по порядку." if len(frames) > 1 else "Пересланное сообщение."
     if clipped:
-        instruction += " Видна только часть. Пропуски возможны."
+        instruction += " Видна только часть сообщения. Пропуски возможны."
+    else:
+        instruction += " Весь пузырь сообщения виден. Одна цифра, число или эмодзи сами по себе — полноценная реплика, clear."
+    if title is None:
+        instruction += " Группа неизвестна. Если уместность вакансии или объявления зависит от группы, " \
+                       "ответь needs_context, чтобы запросить её название."
     content = [{"type": "text", "text": instruction}]
     for frame in frames:
         content.append(image_part(frame))
