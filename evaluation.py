@@ -2,7 +2,6 @@
 import argparse
 import csv
 import hashlib
-import io
 import json
 import os
 import tempfile
@@ -12,11 +11,12 @@ from datetime import datetime
 from pathlib import Path
 from statistics import mean, median
 
-from PIL import Image
+from bubble import TEMPLATE_DIR
 
 
 LABELS = ("clear", "spam", "illegal", "unsure")
-FIELDS = ("card_id", "expected", "predicted", "needs_review", "seconds", "confidence", "reason")
+FIELDS = ("card_id", "expected", "predicted", "needs_review", "seconds", "confidence", "reason",
+          "evidence", "crop_status", "clipped", "context_used", "frames_used")
 
 
 def load_cards(dataset):
@@ -45,23 +45,6 @@ def load_cards(dataset):
     if not cards:
         raise ValueError("Нет карточек для eval")
     return cards, skipped
-
-
-def card_png(files):
-    if len(files) == 1:
-        return files[0].read_bytes()
-    frames = []
-    for path in files:
-        with Image.open(path) as image:
-            frames.append(image.convert("RGB"))
-    canvas = Image.new("RGB", (max(f.width for f in frames), sum(f.height for f in frames)), "#0e1621")
-    y = 0
-    for frame in frames:
-        canvas.paste(frame, (0, y))
-        y += frame.height
-    buffer = io.BytesIO()
-    canvas.save(buffer, format="PNG")
-    return buffer.getvalue()
 
 
 def metrics(rows):
@@ -108,7 +91,8 @@ def run_evaluation(argv, default_dataset, classify, client, model, base_url, cla
     args = parser.parse_args(argv)
     cards, skipped = load_cards(args.dataset)
     fingerprint = hashlib.sha256()
-    for path in (classifier_source, Path(__file__), args.dataset / "labels.csv"):
+    for path in (classifier_source, Path(__file__), TEMPLATE_DIR.parent / "bubble.py",
+                 *sorted(TEMPLATE_DIR.glob("*.png")), args.dataset / "labels.csv"):
         fingerprint.update(hashlib.sha256(path.read_bytes()).digest())
     for _, files in cards.values():
         for path in files:
@@ -147,14 +131,14 @@ def run_evaluation(argv, default_dataset, classify, client, model, base_url, cla
                 row, files = cards[card_id]
                 start = time.monotonic()
                 try:
-                    response = classify(card_png(files))
+                    response = classify(files[-1].read_bytes(), earlier_views=[p.read_bytes() for p in files[:-1]])
                 except (OSError, ValueError) as exc:
                     response = {"label": "error", "reason": str(exc)}
                 predicted = response["label"]
                 elapsed = time.monotonic() - start
                 results[card_id] = dict(card_id=card_id, expected=row["label"], predicted=predicted,
                                         needs_review=row["needs_review"], seconds=round(elapsed, 3),
-                                        confidence=response.get("confidence"), reason=response.get("reason", ""))
+                                        **{k: response.get(k, "") for k in FIELDS[5:]})
                 summary = save_progress(directory, results, cards, identity, skipped)
                 print(f"{len(results)}/{len(cards)} {card_id} {row['label']} → {predicted} ({elapsed:.1f} с)", flush=True)
         except KeyboardInterrupt:
