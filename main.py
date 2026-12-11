@@ -8,7 +8,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from PIL import Image
-from openai import OpenAI
+from openai import DefaultHttpxClient, OpenAI
 
 from bubble import earlier_fragment, read_report
 
@@ -38,7 +38,7 @@ LOG_DIR = "log"
 KEYCODES = {"spam": 2, "unsure": 3, "illegal": 4, "clear": 5}
 
 
-client = OpenAI(base_url=BASE_URL, api_key="lm-studio", timeout=120)
+client = OpenAI(base_url=BASE_URL, api_key="lm-studio", timeout=120, http_client=DefaultHttpxClient(trust_env=False))
 @lru_cache(maxsize=1)
 def clear_template():
     return cv2.imread(TEMPLATE_PATH, cv2.IMREAD_GRAYSCALE)
@@ -53,10 +53,10 @@ def has_window_tool(name):
         return False
 
 # ---------------------- экран и окна ----------------------
-def grab() -> bytes:
-    subprocess.run(["spectacle", "-b", "-n", "-f", "-o", "/tmp/shot.png"],
+def grab(path="/tmp/shot.png") -> bytes:
+    subprocess.run(["spectacle", "-b", "-n", "-f", "-o", str(path)],
                    check=True, capture_output=True)
-    img = Image.open("/tmp/shot.png").convert("RGB")
+    img = Image.open(path).convert("RGB")
     l, t, w, h = REGION
     buf = io.BytesIO()
     img.crop((l, t, l + w, t + h)).save(buf, format="PNG")
@@ -241,26 +241,30 @@ def visual_decision(frames, clipped, title=None):
 def classify(png: bytes, earlier_views=()) -> dict:
     try:
         report = read_report(png)
-        info = dict(crop_status=report.status, clipped=report.clipped, context_used=False,
-                    evidence="", frames_used=0)
-        if report.message is None:
-            return dict(info, label="unsure", confidence=0, reason="Не видно сообщения перед блоком жалобы")
-        frames = []
-        for view in earlier_views:
-            fragment = earlier_fragment(view, report.layout)
-            if fragment:
-                frames.append(fragment)
-        frames.append(report.message)
-        info["frames_used"] = len(frames)
-        result = visual_decision(frames, report.clipped)
-        if result["label"] == "needs_context":
-            if report.title is None:
-                return dict(info, label="unsure", confidence=0, reason="Для решения нужно название группы")
-            info["context_used"] = True
-            result = visual_decision(frames, report.clipped, title=report.title)
-        return {**info, **result}
+        return classify_report(report, earlier_views)
     except Exception as exc:
         return {"label": "error", "confidence": 0, "reason": f"error: {exc}"}
+
+
+def classify_report(report, earlier_views=()):
+    info = dict(crop_status=report.status, clipped=report.clipped, context_used=False,
+                evidence="", frames_used=0)
+    if report.message is None:
+        return dict(info, label="unsure", confidence=0, reason="Не видно сообщения перед блоком жалобы")
+    frames = []
+    for view in earlier_views:
+        fragment = earlier_fragment(view, report.layout)
+        if fragment:
+            frames.append(fragment)
+    frames.append(report.message)
+    info["frames_used"] = len(frames)
+    result = visual_decision(frames, report.clipped)
+    if result["label"] == "needs_context":
+        if report.title is None:
+            return dict(info, label="unsure", confidence=0, reason="Для решения нужно название группы")
+        info["context_used"] = True
+        result = visual_decision(frames, report.clipped, title=report.title)
+    return {**info, **result}
 
 
 # ---- чтение твоего голоса (для статистики) ----
@@ -532,8 +536,20 @@ def eval_cards():
 
 
 if __name__ == "__main__":
-    cmd = sys.argv[1] if len(sys.argv) > 1 else "run"
-    handlers = {"run": main, "shot": shot, "stats": stats, "debug": debug, "eval": eval_cards}
-    if cmd not in handlers:
-        sys.exit(f"unknown command: {cmd}. Use: run|shot|stats|debug|eval")
-    handlers[cmd]()
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "observe"
+    if cmd in ("run", "observe", "observe-stats", "observe-drain"):
+        from observe import run
+        BASE_URL = os.getenv("QWEN_OBSERVE_URL", "http://127.0.0.1:18274/v1")
+        MODEL = os.getenv("QWEN_OBSERVE_MODEL", "qwen3.8-27b")
+        client = OpenAI(base_url=BASE_URL, api_key="local", timeout=600, max_retries=0,
+                        http_client=DefaultHttpxClient(trust_env=False))
+        run(sys.modules[__name__], cmd)
+    elif cmd == "auto":
+        from observe import one_observer, state_dir
+        with one_observer(state_dir()):
+            main()
+    else:
+        handlers = {"shot": shot, "stats": stats, "debug": debug, "eval": eval_cards}
+        if cmd not in handlers:
+            sys.exit("Use: observe|observe-drain|observe-stats|auto|shot|stats|debug|eval")
+        handlers[cmd]()
