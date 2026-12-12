@@ -16,7 +16,8 @@ from bubble import TEMPLATE_DIR
 
 LABELS = ("clear", "spam", "illegal", "unsure")
 FIELDS = ("card_id", "expected", "predicted", "needs_review", "seconds", "confidence", "reason",
-          "evidence", "crop_status", "clipped", "context_used", "frames_used")
+          "evidence", "crop_status", "clipped", "context_used", "frames_used",
+          "text", "group", "intent", "relevance", "raw_label")
 
 
 def load_cards(dataset):
@@ -56,6 +57,7 @@ def metrics(rows):
     return {
         "processed": len(rows), "scored": scored, "errors": errors, "matches": matches,
         "agreement": matches / scored if scored else None,
+        "spam_as_clear": pairs["spam", "clear"],
         "clear_as_spam": pairs["clear", "spam"], "clear_as_illegal": pairs["clear", "illegal"],
         "predicted_unsure": sum(r["predicted"] == "unsure" for r in rows),
         "mean_seconds": round(mean(timed), 3) if timed else None,
@@ -91,7 +93,7 @@ def run_evaluation(argv, default_dataset, classify, client, model, base_url, cla
     args = parser.parse_args(argv)
     cards, skipped = load_cards(args.dataset)
     fingerprint = hashlib.sha256()
-    for path in (classifier_source, Path(__file__), TEMPLATE_DIR.parent / "bubble.py",
+    for path in (classifier_source, Path(__file__), TEMPLATE_DIR.parent / "moderation.py", TEMPLATE_DIR.parent / "bubble.py",
                  *sorted(TEMPLATE_DIR.glob("*.png")), args.dataset / "labels.csv"):
         fingerprint.update(hashlib.sha256(path.read_bytes()).digest())
     for _, files in cards.values():
@@ -146,7 +148,7 @@ def run_evaluation(argv, default_dataset, classify, client, model, base_url, cla
         for key in ("overall", "unflagged", "needs_review"):
             group = summary[key]
             print(f"{key}: совпадений {group['matches']}/{group['scored']}, ошибок {group['errors']}, "
-                  f"clear → spam {group['clear_as_spam']}, clear → illegal {group['clear_as_illegal']}, "
+                  f"spam → clear {group['spam_as_clear']}, clear → spam {group['clear_as_spam']}, clear → illegal {group['clear_as_illegal']}, "
                   f"unsure {group['predicted_unsure']}, медиана {group['median_seconds']} с")
         if not summary["complete"]:
             parser.exit(1, f"Есть пропуски или ошибки. Повторить: python main.py eval --resume {directory}\n")

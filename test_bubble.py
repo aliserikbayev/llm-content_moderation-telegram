@@ -56,19 +56,13 @@ class ReportCropTest(unittest.TestCase):
         self.assertIsNotNone(earlier_fragment(card("C080a"), last.layout))
         self.assertIsNone(earlier_fragment(card("C014"), last.layout))
 
-    def test_title_is_sent_only_on_request(self):
-        report = read_report(card("C100"))
-        self.assertIsNotNone(report.title)
-        direct = {"label": "clear", "confidence": 0.9, "reason": "реплика", "evidence": ""}
-        with patch.object(main, "visual_decision", return_value=direct) as model:
-            self.assertFalse(main.classify(card("C100"))["context_used"])
-            model.assert_called_once_with([report.message], False)
-        with patch.object(main, "visual_decision", side_effect=[{"label": "needs_context"}, direct]) as model:
-            self.assertTrue(main.classify(card("C100"))["context_used"])
-            self.assertEqual(model.call_args.kwargs, {"title": report.title})
-        with patch.object(main, "visual_decision", return_value={"label": "needs_context"}) as model:
-            self.assertEqual(main.classify(card("C103"))["label"], "unsure")
-            self.assertEqual(model.call_count, 1)
+    def test_title_is_sent_on_first_call_when_available(self):
+        for card_id in ("C100", "C103"):
+            report = read_report(card(card_id))
+            with patch.object(main, "visual_decision", return_value={"label": "clear"}) as model:
+                result = main.classify(card(card_id))
+                self.assertEqual(result["context_used"], bool(report.title))
+                model.assert_called_once_with([report.message], report.clipped, title=report.title)
 
 
 if __name__ == "__main__":

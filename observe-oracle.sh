@@ -53,5 +53,17 @@ export QWEN_OBSERVE_URL=http://127.0.0.1:18274/v1 QWEN_OBSERVE_MODEL=qwen3.8-27b
 cd -- "$script_dir"
 case "${QWEN_OBSERVE_COMMAND:-observe}" in
   observe|observe-drain) python3 main.py "${QWEN_OBSERVE_COMMAND:-observe}" ;;
-  *) echo "Expected observe or observe-drain" >&2; exit 2 ;;
+  replay)
+    umask 077
+    directory=${QWEN_REPLAY_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/telegram-moderation/replay}
+    mkdir -p -- "$directory"
+    exec 9>"$directory/.lock"
+    flock -n 9 || { echo 'Replay already running' >&2; exit 1; }
+    dataset=datasets/moderation_review_2026-12-03
+    python3 replay.py "$directory/jobs-$$.json" --export "$dataset"
+    mv -- "$directory/jobs-$$.json" "$directory/jobs.json"
+    python3 replay.py "$directory/jobs.json" --out "$directory/results"
+    python3 compare_replay.py "$dataset/baseline_27b.csv" --out "$directory/results"
+    ;;
+  *) echo "Expected observe, observe-drain or replay" >&2; exit 2 ;;
 esac

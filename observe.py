@@ -14,6 +14,8 @@ from pathlib import Path
 
 import cv2
 
+from moderation import with_history
+from repeats import WINDOW
 from bubble import BACKGROUND, LAYOUTS, Report, decode, encode, matches, read_report, template
 
 VOTES = ("spam", "unsure", "illegal", "clear")
@@ -46,6 +48,7 @@ def connect(path):
         message BLOB NOT NULL, title BLOB, clipped INTEGER NOT NULL,
         vote TEXT, voted_at REAL, prediction TEXT, model TEXT, predicted_at REAL,
         error TEXT)""")
+    db.execute("CREATE INDEX IF NOT EXISTS cards_by_capture ON cards(captured_at)")
     return db
 
 
@@ -157,8 +160,16 @@ class Capture:
         self.current, self.prior_receipts = key, votes
 
 
-def process_one(db, predict, model):
-    row = db.execute("""SELECT id,message,title,clipped FROM cards
+def prior_predictions(db, row, model):
+    query = """SELECT prediction FROM cards WHERE id < ? AND captured_at >= ?
+               AND captured_at < ? AND model = ? AND prediction IS NOT NULL"""
+    now = row["captured_at"]
+    for (prediction,) in db.execute(query, (row["id"], now - WINDOW, now, model)):
+        yield json.loads(prediction)
+
+
+def process_one(db, predict, model, review=None):
+    row = db.execute("""SELECT id,message,title,clipped,captured_at FROM cards
                         WHERE prediction IS NULL AND error IS NULL ORDER BY id LIMIT 1""").fetchone()
     if row is None:
         return False
@@ -167,6 +178,8 @@ def process_one(db, predict, model):
     from openai import BadRequestError, UnprocessableEntityError
     try:
         result = predict(rep)
+        if review is not None:
+            result = with_history(result, prior_predictions(db, row, model), review)
         if result["label"] not in VOTES:
             raise ValueError("Недопустимый ответ модели")
     except (ValueError, TypeError, KeyError, IndexError, BadRequestError, UnprocessableEntityError) as exc:
@@ -201,7 +214,8 @@ def process_queue(path, app, stop, once=False):
                         stop.wait(30)
                         continue
                     verified = True
-                process_one(db, app.classify_report, app.MODEL)
+                review = app.ask_json if os.getenv("QWEN_HISTORY", "1") != "0" else None
+                process_one(db, app.classify_report, app.MODEL, review)
             except (APIConnectionError, APIStatusError, OSError) as exc:
                 if once:
                     raise
