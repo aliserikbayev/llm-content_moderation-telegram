@@ -55,3 +55,9 @@ python3 compare_replay.py datasets/moderation_review_2026-12-03/baseline_27b.csv
 ```
 
 Для обычной проверки без истории остаётся `python3 main.py eval`. Автотесты запускаются через `python3 -m unittest`.
+
+В отчёте `stages` показывает все сопоставимые решения, `unflagged` — подмножество без флага дополнительной проверки. `history_changes` перечисляет карточки, где повторная проверка изменила решение. Время для варианта с историей включает первую классификацию. Если на сервере настроен ограниченный доступ к результатам этого прогона, можно передать JSONL через стандартный ввод.
+
+```sh
+qwen-eval results | python3 compare_replay.py datasets/moderation_review_2026-12-03/baseline_27b.csv --jsonl -
+```

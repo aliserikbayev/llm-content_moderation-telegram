@@ -1,9 +1,11 @@
+import io
 import json
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+import compare_replay
 import main
 import observe
 import replay
@@ -131,6 +133,25 @@ class ReplayTest(unittest.TestCase):
             result = json.loads((path / "history/C001.json").read_text())
             self.assertEqual((result["other_groups"], result["base_label"], result["label"]), (1, "clear", "spam"))
             self.assertEqual(json.loads((path / "history/C002.json").read_text())["other_groups"], 0)
+
+    def test_compare_skips_old_errors_and_incomplete_history(self):
+        baseline = DATASET / "baseline_27b.csv"
+        rows = [dict(card_id="C077", label="spam", seconds=1),
+                dict(card_id="C041", label="unsure", seconds=2),
+                dict(card_id="C083", label="error", seconds=3)]
+
+        def report():
+            return compare_replay.compare(baseline, None, io.StringIO("\n".join(map(json.dumps, rows))))
+
+        stats = report()
+        self.assertEqual((stats["processed"], stats["paired"]), (2, 1))
+        self.assertEqual(stats["errors"]["context"], ["C083"])
+        self.assertEqual(stats["unflagged"]["qwen_27b"]["spam_clear"], 1)
+        self.assertEqual(stats["stages"]["context"]["spam_unsure"], 1)
+        self.assertNotIn("history", stats["stages"])
+        for row in rows:
+            row["history"] = dict(label="spam", seconds=4)
+        self.assertEqual(report()["history_changes"], ["C041"])
 
     def test_retry_before_history(self):
         jobs = {"C001": dict(time=1, info=dict(context_used=True, clipped=False), messages=["test"])}
